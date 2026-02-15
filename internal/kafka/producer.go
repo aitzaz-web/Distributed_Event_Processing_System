@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/aitzaz/distributed-event-processing/internal/models"
+	"github.com/aitzaz/distributed-event-processing/internal/pkg/retry"
 )
 
 type Producer struct {
@@ -51,7 +52,11 @@ func (p *Producer) PublishEvent(ctx context.Context, event *models.Event) error 
 		},
 	}
 
-	if err := p.writer.WriteMessages(ctx, message); err != nil {
+	cfg := retry.DefaultConfig()
+	cfg.MaxAttempts = 4
+	if err := retry.Do(ctx, cfg, func() error {
+		return p.writer.WriteMessages(ctx, message)
+	}); err != nil {
 		return fmt.Errorf("failed to write message to kafka: %w", err)
 	}
 

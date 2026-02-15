@@ -43,6 +43,11 @@ func (c *RedisCache) Close() error {
 	return c.client.Close()
 }
 
+// Ping checks connectivity to Redis (for health checks).
+func (c *RedisCache) Ping(ctx context.Context) error {
+	return c.client.Ping(ctx).Err()
+}
+
 func (c *RedisCache) IncrementGlobalTotal(ctx context.Context) error {
 	key := "global:total"
 	return c.increment(ctx, key)

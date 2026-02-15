@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/aitzaz/distributed-event-processing/internal/kafka"
+	"github.com/aitzaz/distributed-event-processing/internal/metrics"
 	"github.com/aitzaz/distributed-event-processing/internal/models"
 )
 
@@ -57,10 +58,12 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 
 	// Publish to Kafka
 	if err := h.producer.PublishEvent(r.Context(), event); err != nil {
+		metrics.EventsIngestErrors.Inc()
 		h.logger.Error("failed to publish event", zap.Error(err))
 		http.Error(w, "failed to process event", http.StatusInternalServerError)
 		return
 	}
+	metrics.EventsIngestedTotal.Inc()
 
 	// Return 202 Accepted
 	w.Header().Set("Content-Type", "application/json")

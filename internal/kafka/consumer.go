@@ -10,7 +10,9 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/aitzaz/distributed-event-processing/internal/cache"
+	"github.com/aitzaz/distributed-event-processing/internal/metrics"
 	"github.com/aitzaz/distributed-event-processing/internal/models"
+	"github.com/aitzaz/distributed-event-processing/internal/pkg/retry"
 	"github.com/aitzaz/distributed-event-processing/internal/store"
 )
 
@@ -70,6 +72,7 @@ func (c *Consumer) Consume(ctx context.Context) error {
 			}
 
 			if err := c.processMessage(ctx, msg); err != nil {
+				metrics.EventsProcessErrors.Inc()
 				c.logger.Error("failed to process message",
 					zap.Error(err),
 					zap.Int("partition", msg.Partition),
@@ -79,6 +82,7 @@ func (c *Consumer) Consume(ctx context.Context) error {
 				// In production, you might want to send to a dead letter queue
 				continue
 			}
+			metrics.EventsProcessedTotal.Inc()
 
 			if err := c.reader.CommitMessages(ctx, msg); err != nil {
 				c.logger.Error("failed to commit message", zap.Error(err))
@@ -93,27 +97,21 @@ func (c *Consumer) processMessage(ctx context.Context, msg kafka.Message) error 
 		return fmt.Errorf("failed to unmarshal event: %w", err)
 	}
 
-	// Persist to Postgres
-	if err := c.store.CreateEvent(ctx, &event); err != nil {
+	cfg := retry.DefaultConfig()
+	cfg.MaxAttempts = 4
+
+	// Persist to Postgres with retry
+	if err := retry.Do(ctx, cfg, func() error {
+		return c.store.CreateEvent(ctx, &event)
+	}); err != nil {
 		return fmt.Errorf("failed to persist event: %w", err)
 	}
 
-	// Update Redis counters
-	if err := c.cache.IncrementGlobalTotal(ctx); err != nil {
-		c.logger.Warn("failed to increment global total", zap.Error(err))
-	}
-
-	if err := c.cache.IncrementGlobalEventType(ctx, event.EventType); err != nil {
-		c.logger.Warn("failed to increment global event type", zap.Error(err))
-	}
-
-	if err := c.cache.IncrementUserTotal(ctx, event.UserID); err != nil {
-		c.logger.Warn("failed to increment user total", zap.Error(err))
-	}
-
-	if err := c.cache.IncrementUserEventType(ctx, event.UserID, event.EventType); err != nil {
-		c.logger.Warn("failed to increment user event type", zap.Error(err))
-	}
+	// Update Redis counters with retry (best-effort; we don't fail the message if Redis is temporarily down)
+	_ = retry.Do(ctx, cfg, func() error { return c.cache.IncrementGlobalTotal(ctx) })
+	_ = retry.Do(ctx, cfg, func() error { return c.cache.IncrementGlobalEventType(ctx, event.EventType) })
+	_ = retry.Do(ctx, cfg, func() error { return c.cache.IncrementUserTotal(ctx, event.UserID) })
+	_ = retry.Do(ctx, cfg, func() error { return c.cache.IncrementUserEventType(ctx, event.UserID, event.EventType) })
 
 	c.logger.Debug("processed event",
 		zap.String("event_id", event.ID.String()),

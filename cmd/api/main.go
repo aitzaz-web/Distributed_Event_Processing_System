@@ -16,6 +16,7 @@ import (
 	"github.com/aitzaz/distributed-event-processing/internal/config"
 	"github.com/aitzaz/distributed-event-processing/internal/handlers"
 	"github.com/aitzaz/distributed-event-processing/internal/kafka"
+	"github.com/aitzaz/distributed-event-processing/internal/metrics"
 	"github.com/aitzaz/distributed-event-processing/internal/middleware"
 )
 
@@ -52,12 +53,13 @@ func main() {
 	// Initialize handlers
 	eventHandler := handlers.NewEventHandler(kafkaProducer, logger)
 	analyticsHandler := handlers.NewAnalyticsHandler(redisCache, logger)
-	healthHandler := handlers.NewHealthHandler(logger)
+	healthHandler := handlers.NewHealthHandler(logger, redisCache, nil) // API has no Postgres
 
 	// Setup router
 	r := chi.NewRouter()
 
-	// Middleware
+	// Middleware (metrics first so we capture all requests)
+	r.Use(metrics.Middleware)
 	r.Use(middleware.LoggingMiddleware(logger))
 	rateLimiter := middleware.NewRateLimiter(100, time.Minute)
 	r.Use(rateLimiter.Limit)
@@ -67,6 +69,7 @@ func main() {
 		eventHandler.RegisterRoutes(r)
 		analyticsHandler.RegisterRoutes(r)
 		healthHandler.RegisterRoutes(r)
+		r.Handle("/metrics", metrics.Handler())
 	})
 
 	// Create server

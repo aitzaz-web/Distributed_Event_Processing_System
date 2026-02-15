@@ -50,6 +50,11 @@ func (s *PostgresStore) Close() {
 	s.db.Close()
 }
 
+// Ping checks connectivity to Postgres (for health checks).
+func (s *PostgresStore) Ping(ctx context.Context) error {
+	return s.db.Ping(ctx)
+}
+
 func (s *PostgresStore) CreateEvent(ctx context.Context, event *models.Event) error {
 	query := `
 		INSERT INTO events (id, user_id, event_type, timestamp, created_at)

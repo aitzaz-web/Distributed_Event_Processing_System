@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,6 +14,7 @@ import (
 	"github.com/aitzaz/distributed-event-processing/internal/cache"
 	"github.com/aitzaz/distributed-event-processing/internal/config"
 	"github.com/aitzaz/distributed-event-processing/internal/kafka"
+	"github.com/aitzaz/distributed-event-processing/internal/metrics"
 	"github.com/aitzaz/distributed-event-processing/internal/store"
 )
 
@@ -65,6 +67,24 @@ func main() {
 	kafkaConsumer.SetStore(postgresStore)
 	kafkaConsumer.SetCache(redisCache)
 	defer kafkaConsumer.Close()
+
+	// Optional: expose /metrics for Prometheus (worker process metrics)
+	if cfg.MetricsPort != "" {
+		mux := http.NewServeMux()
+		mux.Handle("/metrics", metrics.Handler())
+		metricsSrv := &http.Server{Addr: ":" + cfg.MetricsPort, Handler: mux}
+		go func() {
+			logger.Info("metrics server listening", zap.String("port", cfg.MetricsPort))
+			if err := metricsSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				logger.Warn("metrics server error", zap.Error(err))
+			}
+		}()
+		defer func() {
+			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer shutdownCancel()
+			_ = metricsSrv.Shutdown(shutdownCtx)
+		}()
+	}
 
 	// Start consumer in goroutine
 	consumerCtx, cancel := context.WithCancel(context.Background())

@@ -36,6 +36,7 @@ type Config struct {
 	// Worker
 	WorkerBatchSize    int
 	WorkerBatchTimeout time.Duration
+	MetricsPort        string // port for /metrics (worker); empty = don't serve
 }
 
 func Load() (*Config, error) {
@@ -63,6 +64,7 @@ func Load() (*Config, error) {
 
 		WorkerBatchSize:    getEnvAsInt("WORKER_BATCH_SIZE", 100),
 		WorkerBatchTimeout: getEnvAsDuration("WORKER_BATCH_TIMEOUT", 5*time.Second),
+		MetricsPort:        getEnv("METRICS_PORT", "8081"),
 	}
 
 	return cfg, nil

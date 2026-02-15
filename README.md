@@ -33,6 +33,9 @@ A production-grade, scalable event ingestion and real-time analytics service bui
 - **Health Checks**: Health endpoint for monitoring
 - **Rate Limiting**: Basic rate limiting middleware
 - **Request Logging**: Middleware for request/response logging
+- **Prometheus Metrics**: `http_requests_total`, `http_request_duration_seconds`, `events_ingested_total`, `events_processed_total`, etc.
+- **Deep Health**: `/health` checks Redis (and optional Postgres) and returns 503 if dependencies are down
+- **Retries**: Exponential backoff for Kafka publish and for worker Postgres/Redis calls
 
 ## Tech Stack
 
@@ -56,8 +59,10 @@ A production-grade, scalable event ingestion and real-time analytics service bui
 │   ├── config/       # Configuration management
 │   ├── handlers/     # HTTP handlers
 │   ├── kafka/        # Kafka producer/consumer
+│   ├── metrics/      # Prometheus metrics
 │   ├── middleware/   # HTTP middleware
 │   ├── models/       # Data models
+│   ├── pkg/retry/    # Retry with backoff
 │   └── store/        # Postgres store layer
 ├── docker-compose.yml
 ├── Dockerfile
@@ -210,13 +215,23 @@ Health check endpoint.
 curl http://localhost:8080/health
 ```
 
-**Response:** `200 OK`
+**Response:** `200 OK` (or `503 Service Unavailable` if Redis is down)
 ```json
 {
   "status": "healthy",
   "timestamp": 1699123456,
-  "service": "event-processing-api"
+  "service": "event-processing-api",
+  "checks": { "redis": "ok" }
 }
+```
+
+### GET /metrics
+
+Prometheus metrics (API server). Worker exposes metrics on port 8081.
+
+```bash
+curl http://localhost:8080/metrics
+curl http://localhost:8081/metrics  # worker
 ```
 
 ## Configuration
@@ -240,6 +255,7 @@ Configuration is managed via environment variables:
 | `KAFKA_BROKERS` | `localhost:9092` | Kafka broker addresses (comma-separated) |
 | `KAFKA_TOPIC` | `events` | Kafka topic name |
 | `KAFKA_GROUP_ID` | `event-processor` | Kafka consumer group ID |
+| `METRICS_PORT` | `8081` | Worker metrics server port (empty = disabled) |
 
 ## Database Schema
 
@@ -288,9 +304,9 @@ The system uses the following Redis key patterns:
 
 ## Monitoring
 
-- Health check endpoint for service monitoring
-- Structured logging with request/response details
-- Error logging with context
+- **Health**: `GET /health` checks Redis (and optional Postgres); returns 503 if any dependency is down
+- **Prometheus**: API exposes `GET /metrics`; worker exposes metrics on `METRICS_PORT` (default 8081). Metrics include `http_requests_total`, `http_request_duration_seconds`, `events_ingested_total`, `events_ingest_errors_total`, `events_processed_total`, `events_process_errors_total`
+- Structured logging with request/response details and error context
 
 ## License
 

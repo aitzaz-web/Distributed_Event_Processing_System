@@ -15,14 +15,13 @@ import (
 )
 
 type EventHandler struct {
-	producer *kafka.Producer
+	router   *kafka.Router
 	logger   *zap.Logger
 }
-
-func NewEventHandler(producer *kafka.Producer, logger *zap.Logger) *EventHandler {
+func NewEventHandler(router *kafka.Router, logger *zap.Logger) *EventHandler {
 	return &EventHandler{
-		producer: producer,
-		logger:   logger,
+		router: router,
+		logger: logger,
 	}
 }
 
@@ -56,8 +55,8 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: time.Now(),
 	}
 
-	// Publish to Kafka
-	if err := h.producer.PublishEvent(r.Context(), event); err != nil {
+	// Publish to Kafka (router may drop or route to another topic)
+	if err := h.router.PublishEvent(r.Context(), event); err != nil {
 		metrics.EventsIngestErrors.Inc()
 		h.logger.Error("failed to publish event", zap.Error(err))
 		http.Error(w, "failed to process event", http.StatusInternalServerError)

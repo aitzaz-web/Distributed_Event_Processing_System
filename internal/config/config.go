@@ -33,6 +33,11 @@ type Config struct {
 	KafkaBatchSize    int
 	KafkaBatchTimeout time.Duration
 
+	// Routing rules: map of event_type -> kafka topic
+	KafkaRoutingRules  map[string]string
+	// DropEventTypes: list of event types to drop at ingest
+	KafkaDropEventTypes []string
+
 	// Worker
 	WorkerBatchSize    int
 	WorkerBatchTimeout time.Duration
@@ -61,6 +66,8 @@ func Load() (*Config, error) {
 		KafkaGroupID:       getEnv("KAFKA_GROUP_ID", "event-processor"),
 		KafkaBatchSize:     getEnvAsInt("KAFKA_BATCH_SIZE", 100),
 		KafkaBatchTimeout:  getEnvAsDuration("KAFKA_BATCH_TIMEOUT", 5*time.Second),
+		KafkaRoutingRules:  getEnvAsMap("KAFKA_ROUTING_RULES", nil),
+		KafkaDropEventTypes: getEnvAsSlice("KAFKA_DROP_EVENT_TYPES", []string{}),
 
 		WorkerBatchSize:    getEnvAsInt("WORKER_BATCH_SIZE", 100),
 		WorkerBatchTimeout: getEnvAsDuration("WORKER_BATCH_TIMEOUT", 5*time.Second),
@@ -127,6 +134,58 @@ func getEnvAsSlice(key string, defaultValue []string) []string {
 		if start < len(value) {
 			result = append(result, value[start:])
 		}
+		if len(result) > 0 {
+			return result
+		}
+	}
+	return defaultValue
+}
+
+// getEnvAsMap parses env like "click:topic_click,view:topic_view" into a map
+func getEnvAsMap(key string, defaultValue map[string]string) map[string]string {
+	if value := os.Getenv(key); value != "" {
+		result := make(map[string]string)
+		start := 0
+		for i, ch := range value {
+			if ch == ',' {
+				if i > start {
+					pair := value[start:i]
+					sep := -1
+					for j, c := range pair {
+						if c == ':' {
+							sep = j
+							break
+						}
+					}
+					if sep > -1 {
+						k := pair[:sep]
+						v := pair[sep+1:]
+						if k != "" && v != "" {
+							result[k] = v
+						}
+					}
+				}
+				start = i + 1
+			}
+		}
+		if start < len(value) {
+			pair := value[start:]
+			sep := -1
+			for j, c := range pair {
+				if c == ':' {
+					sep = j
+					break
+				}
+			}
+			if sep > -1 {
+				k := pair[:sep]
+				v := pair[sep+1:]
+				if k != "" && v != "" {
+					result[k] = v
+				}
+			}
+		}
+
 		if len(result) > 0 {
 			return result
 		}

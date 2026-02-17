@@ -57,12 +57,14 @@ func main() {
 	}
 	defer redisCache.Close()
 
-	// Initialize Kafka consumer
+	// Initialize Kafka consumer (with batch settings)
 	kafkaConsumer := kafka.NewConsumer(
 		cfg.KafkaBrokers,
 		cfg.KafkaTopic,
 		cfg.KafkaGroupID,
 		logger,
+		cfg.WorkerBatchSize,
+		cfg.WorkerBatchTimeout,
 	)
 	kafkaConsumer.SetStore(postgresStore)
 	kafkaConsumer.SetCache(redisCache)

@@ -46,12 +46,12 @@ func main() {
 	}
 	defer redisCache.Close()
 
-	// Initialize Kafka producer
-	kafkaProducer := kafka.NewProducer(cfg.KafkaBrokers, cfg.KafkaTopic, logger)
-	defer kafkaProducer.Close()
+	// Initialize Kafka router/producer(s)
+	router := kafka.NewRouter(cfg.KafkaBrokers, cfg.KafkaTopic, cfg.KafkaRoutingRules, cfg.KafkaDropEventTypes, logger, cfg.KafkaBatchSize, cfg.KafkaBatchTimeout.Milliseconds())
+	defer router.Close()
 
 	// Initialize handlers
-	eventHandler := handlers.NewEventHandler(kafkaProducer, logger)
+	eventHandler := handlers.NewEventHandler(router, logger)
 	analyticsHandler := handlers.NewAnalyticsHandler(redisCache, logger)
 	healthHandler := handlers.NewHealthHandler(logger, redisCache, nil) // API has no Postgres
 

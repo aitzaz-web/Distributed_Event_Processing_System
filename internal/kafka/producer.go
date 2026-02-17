@@ -19,13 +19,13 @@ type Producer struct {
 	topic  string
 }
 
-func NewProducer(brokers []string, topic string, logger *zap.Logger) *Producer {
+func NewProducer(brokers []string, topic string, logger *zap.Logger, batchSize int, batchTimeoutMillis int64) *Producer {
 	writer := &kafka.Writer{
 		Addr:         kafka.TCP(brokers...),
 		Topic:        topic,
 		Balancer:     &kafka.LeastBytes{},
-		BatchSize:    100,
-		BatchTimeout: 10 * time.Millisecond,
+		BatchSize:    batchSize,
+		BatchTimeout: time.Duration(batchTimeoutMillis) * time.Millisecond,
 		RequiredAcks: kafka.RequireOne,
 		Async:        false,
 	}
